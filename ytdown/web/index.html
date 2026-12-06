@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ytdown</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ff5e3a'/%3E%3Cstop offset='1' stop-color='%23ff2a68'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M13 10.5l8.5 5.5-8.5 5.5z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-in">
+      <a class="brand" href="/">
+        <span class="app-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9.5 7.5v9l7-4.5z"/></svg></span>
+        ytdown
+      </a>
+      <button class="pill-btn" id="open-root" type="button">
+        <svg viewBox="0 0 24 24" class="ic"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        Open Folder
+      </button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <h1>YouTube to <span class="grad">MP4&nbsp;&amp;&nbsp;MP3.</span></h1>
+      <p class="sub">Paste links. They download in parallel, ready for Premiere&nbsp;Pro.</p>
+      <p class="dest">Saving to <span id="dest">Downloads/ytdown/today</span></p>
+    </section>
+
+    <div class="banner" id="banner" hidden></div>
+
+    <form class="panel" id="form" autocomplete="off">
+      <div class="drop">
+        <textarea id="urls" rows="3" spellcheck="false"
+          placeholder="Paste YouTube links: videos, Shorts or playlists."></textarea>
+        <button class="pill-btn sm paste" id="paste" type="button">Paste</button>
+      </div>
+
+      <div class="controls">
+        <div class="seg" id="format" role="radiogroup" aria-label="Format">
+          <span class="knob" aria-hidden="true"></span>
+          <button type="button" role="radio" data-mode="mp4" aria-checked="true">MP4</button>
+          <button type="button" role="radio" data-mode="mp3" aria-checked="false">MP3</button>
+        </div>
+        <div class="seg" id="quality" role="radiogroup" aria-label="Quality">
+          <span class="knob" aria-hidden="true"></span>
+        </div>
+      </div>
+
+      <div class="submit-row">
+        <p class="hint" id="q-hint"></p>
+        <button class="primary" type="submit" id="go">Download</button>
+      </div>
+    </form>
+
+    <section class="queue">
+      <div class="queue-head">
+        <div>
+          <h2>Queue</h2>
+          <p class="counts" id="counts"></p>
+        </div>
+        <div class="queue-tools">
+          <div class="stepper" title="How many videos download at the same time">
+            <span class="stepper-label">Parallel <b id="parallel">3</b></span>
+            <span class="stepper-ctl">
+              <button type="button" data-step="-1" aria-label="Fewer">−</button>
+              <i aria-hidden="true"></i>
+              <button type="button" data-step="1" aria-label="More">+</button>
+            </span>
+          </div>
+          <button type="button" class="link-btn" id="clear">Clear Finished</button>
+        </div>
+      </div>
+      <ul class="group" id="jobs"></ul>
+      <div class="empty" id="empty">
+        <svg viewBox="0 0 24 24" class="empty-ic" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>
+        <p class="empty-title">No downloads yet</p>
+        <p>Paste a link above to get started.</p>
+      </div>
+    </section>
+  </main>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

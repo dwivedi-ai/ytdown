@@ -1,0 +1,2 @@
+# yt-dlp is upgraded every time ytdown starts: YouTube changes often and old versions break.
+yt-dlp[default]
