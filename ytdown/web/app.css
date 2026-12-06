@@ -1,67 +1,70 @@
-/* ytdown
- * Warm paper, ink and pastels (peach = MP4, mint = MP3), arranged with Apple-like calm:
- * no outlines, soft depth, segmented controls, grouped lists. One playful touch per surface.
- */
+/* ytdown: Apple-like calm (no outlines, soft depth, segmented controls, grouped lists) with a playful streak. */
+/* Palette: cool neutrals and navy ink, with two signature colours: violet = MP4, lime = MP3. */
 :root {
-  --bg: #f3efe7;
-  --surface: #fffdf8;
+  --bg: #f4f5f9;
+  --surface: #ffffff;
   --raised: #ffffff;
-  --ink: #24211d;
-  --paper: #fffdf8;
-  --text-2: #6d675e;
-  --text-3: #9b958b;
-  --fill: rgba(70, 55, 35, .075);
-  --fill-2: rgba(70, 55, 35, .045);
-  --fill-press: rgba(70, 55, 35, .13);
-  --sep: rgba(70, 55, 35, .11);
+  --ink: #151826;
+  --paper: #ffffff;
+  --text-2: #5d6376;
+  --text-3: #979daf;
+  --fill: rgba(21, 24, 38, .06);
+  --fill-2: rgba(21, 24, 38, .035);
+  --fill-press: rgba(21, 24, 38, .11);
+  --sep: rgba(21, 24, 38, .08);
   --knob: #ffffff;
-  --knob-shadow: 0 3px 8px rgba(40, 30, 15, .12), 0 1px 1px rgba(40, 30, 15, .05);
+  --knob-shadow: 0 3px 8px rgba(21, 24, 38, .12), 0 1px 1px rgba(21, 24, 38, .06);
 
-  --peach: #f5c89c;
-  --mint: #b2e4c8;
-  --lavender: #d5cdf6;
-  --yellow: #f6dd94;
-  --accent: #5b56d6;
-  --accent-soft: rgba(91, 86, 214, .12);
-  --green: #2f9e62;
-  --green-bar: #3fbf78;
-  --red: #c9372a;
+  --violet: #6c47ff;
+  --violet-soft: #e3dcff;
+  --lime: #b4ee38;
+  --lime-soft: #e9fbc6;
+  --on-lime: #151826;
+  --warn: #fff4d6;
+  --accent: var(--violet);
+  --accent-soft: rgba(108, 71, 255, .16);
+  --green: #1f9d5c;
+  --green-bar: #2fbf71;
+  --red: #d33a2c;
 
-  --shadow: 0 1px 2px rgba(60, 40, 20, .04), 0 12px 34px rgba(60, 40, 20, .07);
-  --shadow-lg: 0 30px 80px rgba(40, 25, 10, .22);
+  --mode: var(--violet);
+  --mode-soft: var(--violet-soft);
+  --on-mode: #ffffff;
+
+  --shadow: 0 1px 2px rgba(21, 24, 38, .04), 0 12px 34px rgba(21, 24, 38, .07);
+  --shadow-lg: 0 30px 80px rgba(13, 15, 30, .25);
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Inter", system-ui, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --ease: cubic-bezier(.25, .1, .25, 1);
   --spring: cubic-bezier(.3, 1.35, .5, 1);
-  --mode: var(--peach);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #131210;
-    --surface: #1c1b19;
-    --raised: #262422;
-    --ink: #f2eee6;
-    --paper: #131210;
-    --text-2: #a59f95;
-    --text-3: #6e6960;
-    --fill: rgba(255, 240, 220, .075);
-    --fill-2: rgba(255, 240, 220, .045);
-    --fill-press: rgba(255, 240, 220, .13);
-    --sep: rgba(255, 240, 220, .09);
-    --knob: #3b3935;
-    --knob-shadow: 0 3px 8px rgba(0, 0, 0, .35);
-    --peach: #c8976b;
-    --mint: #79b894;
-    --lavender: #9a90d8;
-    --yellow: #cdb062;
-    --accent: #9d98ff;
-    --accent-soft: rgba(157, 152, 255, .15);
-    --green: #6fd69a;
-    --green-bar: #4cc584;
-    --red: #ff7a6c;
+    --bg: #0d0e13;
+    --surface: #161821;
+    --raised: #1f2230;
+    --ink: #eef0f7;
+    --paper: #0d0e13;
+    --text-2: #9aa0b3;
+    --text-3: #5f6578;
+    --fill: rgba(230, 235, 255, .07);
+    --fill-2: rgba(230, 235, 255, .04);
+    --fill-press: rgba(230, 235, 255, .12);
+    --sep: rgba(230, 235, 255, .08);
+    --knob: #2b2e3d;
+    --knob-shadow: 0 3px 8px rgba(0, 0, 0, .4);
+    --violet: #8b6dff;
+    --violet-soft: #2a2350;
+    --lime: #c3f55c;
+    --lime-soft: #26321a;
+    --warn: #2e2814;
+    --accent-soft: rgba(139, 109, 255, .2);
+    --green: #5fe09a;
+    --green-bar: #3ccf82;
+    --red: #ff7468;
     --shadow: 0 1px 0 rgba(255, 255, 255, .03) inset;
-    --shadow-lg: 0 30px 80px rgba(0, 0, 0, .6);
+    --shadow-lg: 0 30px 80px rgba(0, 0, 0, .65);
     color-scheme: dark;
   }
 }
@@ -145,12 +148,12 @@ code { font-family: var(--mono); }
 }
 .marks { display: inline-flex; align-items: baseline; gap: .2em; white-space: nowrap; }
 .mark {
-  font: inherit; letter-spacing: inherit; color: #24211d;
+  font: inherit; letter-spacing: inherit;
   padding: 0 .16em; border-radius: .2em;
   transition: opacity .35s var(--ease), transform .45s var(--spring), filter .35s;
 }
-.m-mp4 { background: var(--peach); }
-.m-mp3 { background: var(--mint); }
+.m-mp4 { background: var(--violet); color: #fff; }
+.m-mp3 { background: var(--lime); color: var(--on-lime); }
 .mark:hover { transform: rotate(-2deg) scale(1.03); }
 .hero[data-mode="mp4"] .m-mp3, .hero[data-mode="mp3"] .m-mp4 { opacity: .38; filter: saturate(.5); }
 .hero[data-mode="mp4"] .m-mp3:hover, .hero[data-mode="mp3"] .m-mp4:hover { opacity: .7; }
@@ -159,17 +162,17 @@ code { font-family: var(--mono); }
 
 .banner {
   margin: 0 0 22px; padding: 14px 18px; border-radius: 16px;
-  background: color-mix(in srgb, var(--yellow) 42%, var(--surface));
+  background: var(--warn);
   font-size: 14px; line-height: 1.5;
 }
 .banner b { font-weight: 650; }
 .banner code { font-size: 12.5px; background: var(--fill); padding: 1px 6px; border-radius: 6px; }
 
 /* ---------------------------------------------------------------- composer */
-body[data-mode="mp3"] { --mode: var(--mint); }
+body[data-mode="mp3"] { --mode: var(--lime); --mode-soft: var(--lime-soft); --on-mode: var(--on-lime); }
 .composer {
   background: var(--surface); border-radius: 24px; padding: 20px;
-  box-shadow: var(--shadow), 8px 8px 0 var(--mode);
+  box-shadow: var(--shadow), 8px 8px 0 var(--mode-soft);
   transition: box-shadow .4s var(--ease);
 }
 .drop { position: relative; }
@@ -182,7 +185,7 @@ textarea {
 }
 textarea::placeholder { color: var(--text-3); font: 16.5px/1.5 var(--font); letter-spacing: -.015em; }
 textarea:focus { background: var(--fill); }
-.drop.dragging textarea { background: color-mix(in srgb, var(--mode) 35%, transparent); }
+.drop.dragging textarea { background: var(--mode-soft); }
 .paste { position: absolute; top: 11px; right: 11px; background: var(--raised); box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
 .paste:hover { background: var(--raised); }
 
@@ -210,8 +213,8 @@ textarea:focus { background: var(--fill); }
 .seg.no-anim .knob { transition: none; }
 #format button { min-width: 74px; font-size: 14px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.dot-mp4 { background: var(--peach); }
-.dot-mp3 { background: var(--mint); }
+.dot-mp4 { background: var(--violet); }
+.dot-mp3 { background: var(--lime); }
 
 .hint { margin: 12px 2px 0; font-size: 13px; line-height: 1.45; color: var(--text-2); }
 
@@ -228,7 +231,7 @@ textarea:focus { background: var(--fill); }
 
 @media (max-width: 600px) {
   .hero { padding: 44px 0 28px; }
-  .composer { padding: 16px; border-radius: 20px; box-shadow: var(--shadow), 6px 6px 0 var(--mode); }
+  .composer { padding: 16px; border-radius: 20px; box-shadow: var(--shadow), 6px 6px 0 var(--mode-soft); }
   .controls .seg { width: 100%; }
   .controls .seg button { flex: 1 1 0; min-width: 0; padding: 0 4px; }
   .composer-foot { flex-direction: column-reverse; align-items: stretch; }
@@ -262,9 +265,9 @@ textarea:focus { background: var(--fill); }
 .badge {
   position: absolute; left: 6px; bottom: 6px;
   font-size: 10.5px; font-weight: 750; line-height: 1; letter-spacing: .01em;
-  padding: 4px 6px; border-radius: 6px; color: #24211d; background: #f5c89c;
+  padding: 4px 6px; border-radius: 6px; color: #fff; background: #6c47ff;
 }
-.badge.mp3 { background: #b2e4c8; }
+.badge.mp3 { background: #b4ee38; color: #151826; }
 
 .body { min-width: 0; }
 .title { font-size: 15px; font-weight: 650; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -274,7 +277,7 @@ textarea:focus { background: var(--fill); }
 .job[data-status="done"] .bar i { background: var(--green-bar); }
 .job[data-status="error"] .bar { display: none; }
 .job[data-status="processing"] .bar i {
-  background: linear-gradient(90deg, var(--accent), var(--lavender), var(--accent));
+  background: linear-gradient(90deg, var(--violet), var(--violet-soft), var(--violet));
   background-size: 200% 100%; animation: shimmer 1.4s linear infinite;
 }
 @keyframes shimmer { to { background-position: -200% 0; } }
@@ -311,7 +314,7 @@ textarea:focus { background: var(--fill); }
   width: 56px; height: 56px; border-radius: 18px; display: inline-grid; place-items: center;
   background: var(--mode); transform: rotate(-6deg); transition: background .4s;
 }
-.empty-art svg { width: 26px; height: 26px; fill: none; stroke: #24211d; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; animation: bob 2.6s var(--ease) infinite; }
+.empty-art svg { width: 26px; height: 26px; fill: none; stroke: var(--on-mode); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; animation: bob 2.6s var(--ease) infinite; }
 @keyframes bob { 50% { transform: translateY(3px); } }
 
 /* ---------------------------------------------------------------- settings sheet */
@@ -356,7 +359,7 @@ label.row { cursor: pointer; }
   background: var(--fill-2); font: 13.5px var(--mono); letter-spacing: 0; transition: background .2s;
 }
 .dir-field input:focus { background: var(--fill); }
-.preview { font-size: 13px; color: var(--ink); background: color-mix(in srgb, var(--mode) 32%, transparent); padding: 8px 11px; border-radius: 10px; overflow-wrap: anywhere; }
+.preview { font-size: 13px; color: var(--ink); background: var(--mode-soft); padding: 8px 11px; border-radius: 10px; overflow-wrap: anywhere; }
 
 /* iOS switch */
 .switch {
@@ -368,7 +371,7 @@ label.row { cursor: pointer; }
   content: ""; position: absolute; top: 2px; left: 2px; width: 26px; height: 26px; border-radius: 50%;
   background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .2); transition: transform .35s var(--spring);
 }
-.switch:checked { background: var(--green-bar); }
+.switch:checked { background: var(--violet); }
 .switch:checked::after { transform: translateX(20px); }
 
 .stepper { display: inline-flex; align-items: center; height: 34px; border-radius: 11px; background: var(--fill); flex: none; }
@@ -393,7 +396,7 @@ select {
 /* ---------------------------------------------------------------- HUD toasts */
 .toasts { position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; z-index: 20; width: min(460px, calc(100vw - 24px)); justify-items: center; }
 .toast {
-  background: rgba(36, 33, 29, .86); color: #fffdf8;
+  background: rgba(21, 24, 38, .88); color: #fff;
   -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
   padding: 12px 20px; border-radius: 18px; font-size: 15px; font-weight: 550; text-align: center;
   box-shadow: 0 12px 40px rgba(0, 0, 0, .22);
