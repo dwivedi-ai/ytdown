@@ -3,10 +3,7 @@
 **YouTube to MP4 & MP3, on your own computer.** Paste links, and they download in parallel into a dated
 folder. Every MP4 is H.264 + AAC, so it drops straight into Adobe Premiere Pro.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
-  <img alt="ytdown: a link box, MP4/MP3 and quality pickers, and a queue of downloads" src="docs/screenshot-light.png">
-</picture>
+<img alt="ytdown: a link box, MP4/MP3 and quality pickers, and a queue of downloads" src="docs/screenshot.png">
 
 Built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org). Works on **Windows** and
 **Linux** (macOS should work too). Nothing is uploaded anywhere; it runs entirely on your machine.
@@ -27,7 +24,7 @@ Built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.
   - The queue survives restarts, and unfinished downloads resume from where they stopped.
   - Half-finished files never show up in your folders.
 - **Playlists and channels.** Paste one and every video gets queued.
-- **Light and dark mode.** It follows your system setting.
+- **Dark interface.** Charcoal like Adobe's apps, so it sits comfortably next to Premiere.
 
 ---
 
