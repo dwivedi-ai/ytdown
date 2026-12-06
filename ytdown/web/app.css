@@ -14,6 +14,8 @@
   --sep: rgba(60, 60, 67, .16);
   --accent: #0071e3;
   --accent-hover: #0077ed;
+  /* Brand gradient: Apple's system blue, indigo and purple */
+  --brand: linear-gradient(120deg, #0a84ff 0%, #5e5ce6 50%, #bf5af2 100%);
   --accent-soft: rgba(0, 113, 227, .1);
   --green: #248a3d;
   --green-bar: #34c759;
@@ -80,9 +82,11 @@ button { font: inherit; color: inherit; letter-spacing: inherit; border: 0; back
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 19px; letter-spacing: -.02em; color: inherit; text-decoration: none; }
 .app-icon {
   width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center;
-  background: linear-gradient(180deg, #ff5e3a, #ff2a68);
-  box-shadow: 0 1px 3px rgba(255, 42, 104, .35);
+  background: var(--brand);
+  box-shadow: 0 1px 3px rgba(94, 92, 230, .35);
+  transition: transform .45s var(--spring);
 }
+.brand:hover .app-icon { transform: rotate(-8deg) scale(1.08); }
 .app-icon svg { width: 18px; height: 18px; fill: #fff; }
 
 /* ---------- buttons ---------- */
@@ -115,9 +119,12 @@ button { font: inherit; color: inherit; letter-spacing: inherit; border: 0; back
 .hero { text-align: center; padding: 72px 0 40px; }
 .hero h1 { font-size: clamp(40px, 7vw, 64px); line-height: 1.06; letter-spacing: -.045em; font-weight: 700; margin: 0 0 14px; }
 .grad {
-  background: linear-gradient(90deg, #ff2a68 0%, #ff5e3a 55%, #ff9500 100%);
+  background: linear-gradient(90deg, #0a84ff, #5e5ce6, #bf5af2, #5e5ce6, #0a84ff);
+  background-size: 300% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: drift 12s ease-in-out infinite alternate;
 }
+@keyframes drift { to { background-position: 100% 0; } }
 .sub { font-size: clamp(19px, 2.6vw, 24px); line-height: 1.3; color: var(--text-2); margin: 0 auto; max-width: 30ch; letter-spacing: -.02em; }
 .dest { margin: 18px 0 0; font-size: 13px; color: var(--text-3); letter-spacing: -.005em; }
 .dest span { font-family: var(--mono); font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
