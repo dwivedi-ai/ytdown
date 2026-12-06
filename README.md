@@ -215,8 +215,16 @@ installer and tick **"Add python.exe to PATH"**. Then open a new window.
 
 **"Sign in to confirm you're not a bot", or age-restricted and members-only videos fail.**
 YouTube wants a logged-in session. Log in to YouTube in Firefox, then open **Settings → Use browser login**
-and choose **Firefox**. Firefox is the most reliable choice. On Windows, Chrome and Edge lock their cookies
-while they're running.
+and choose **Firefox**. Firefox is the most reliable choice.
+
+**Chrome or Edge login doesn't work on Windows.**
+yt-dlp can't use it, for two reasons:
+- **While the browser is open:** it locks its login database ("Could not copy Chrome cookie database").
+- **Since Chrome 127:** Chrome encrypts logins so only Chrome itself can read them ("Failed to decrypt with
+  DPAPI"). Closing it doesn't help.
+
+ytdown checks the login as soon as you pick a browser in Settings and tells you if it can't be read. If a login
+stops working later, downloads carry on without it and a note appears at the top of the page. Use Firefox.
 
 **Downloads suddenly fail for every video.**
 YouTube changed something. ytdown updates yt-dlp each time it starts, so close it and start it again.

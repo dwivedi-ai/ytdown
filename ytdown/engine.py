@@ -17,9 +17,10 @@ from urllib.parse import parse_qs, urlparse
 
 import yt_dlp
 from yt_dlp.postprocessor.common import PostProcessor
+from yt_dlp.cookies import CookieLoadError
 from yt_dlp.utils import DownloadCancelled
 
-from .config import NO_WINDOW, Settings, Tools, hide_path
+from .config import BROWSER_NAMES, NO_WINDOW, Settings, Tools, hide_path
 
 MP4_QUALITIES = (2160, 1440, 1080, 720, 480, 360)
 MP3_BITRATES = (320, 256, 192, 128)
@@ -42,7 +43,7 @@ PERMANENT = re.compile(
     r"private video|video (?:is )?unavailable|no longer available|has been removed|not available in your country|"
     r"members[- ]only|join this channel|copyright|sign in to confirm your age|"
     r"this live event will begin|premieres in|is not a valid url|unsupported url|"
-    r"account associated with this video has been terminated",
+    r"account associated with this video has been terminated|confirm you.?re not a bot",
     re.I,
 )
 
@@ -149,6 +150,83 @@ def clean_error(e: BaseException) -> str:
     msg = re.sub(r"^ERROR:\s*", "", msg)
     msg = re.sub(r"^\[[\w:]+\]\s*[\w-]{11}:\s*", "", msg)
     return msg.split("\n")[0][:400] or e.__class__.__name__
+
+
+COOKIE_TROUBLE = re.compile(r"cookie database|cookies database|failed to load cookies|DPAPI|keyring|Local State", re.I)
+BOT_CHECK = re.compile(r"confirm you.?re not a bot", re.I)
+
+
+def cookie_failure(e: BaseException) -> str:
+    """The underlying message if `e` came from reading the browser's cookies, else ""."""
+    seen = set()
+    chain, cur = [], e
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        chain.append(cur)
+        cur = cur.__cause__ or cur.__context__
+    if not any(isinstance(x, CookieLoadError) or COOKIE_TROUBLE.search(str(x)) for x in chain):
+        return ""
+    # The innermost exception says what actually went wrong (locked file, DPAPI, ...).
+    for x in reversed(chain):
+        if str(x) and not isinstance(x, CookieLoadError):
+            return clean_error(x)
+    return "failed to load cookies"
+
+
+def login_problem(browser: str, raw: str) -> str:
+    """Explain a browser-login failure in plain words, with what to do about it."""
+    name = BROWSER_NAMES.get(browser, browser.title())
+    low = raw.lower()
+    if "could not copy" in low:
+        return (f"{name} is open, so its YouTube login can't be read. Close {name} completely, or better, "
+                "log in to YouTube in Firefox and choose Firefox in Settings.")
+    if "dpapi" in low or "decrypt" in low:
+        return (f"{name} protects its login on Windows in a way yt-dlp can't read. Log in to YouTube in "
+                "Firefox and choose Firefox in Settings.")
+    if "could not find" in low:
+        return f"{name} doesn't seem to be installed for this user. Choose another browser in Settings."
+    if "keyring" in low:
+        return f"Couldn't unlock {name}'s saved logins (system keyring). Try Firefox in Settings."
+    return f"Couldn't read {name}'s YouTube login ({raw}). Try Firefox in Settings."
+
+
+def check_browser_login(browser: str, timeout: float = 25) -> None:
+    """Try to read `browser`'s YouTube cookies now. Raises ValueError with a plain explanation if that fails."""
+    from yt_dlp.cookies import extract_cookies_from_browser
+
+    result: dict = {}
+
+    def work():
+        try:
+            result["jar"] = extract_cookies_from_browser(browser, logger=_Log())
+        except BaseException as e:  # noqa: BLE001 - reported below
+            result["error"] = e
+
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(timeout)
+    if t.is_alive():
+        raise ValueError(f"{BROWSER_NAMES.get(browser, browser)} took too long to unlock its logins. Try Firefox.")
+    if "error" in result:
+        e = result["error"]
+        raise ValueError(login_problem(browser, cookie_failure(e) or clean_error(e)))
+    if not any(c.domain.endswith("youtube.com") for c in result["jar"]):
+        name = BROWSER_NAMES.get(browser, browser)
+        raise ValueError(f"You're not logged in to YouTube in {name}. Log in there first, then choose it here.")
+
+
+def friendly_error(msg: str, browser: str, login_problem: str = "") -> str:
+    """Rewrite errors people can act on. `login_problem` is set when the browser login couldn't be read."""
+    if BOT_CHECK.search(msg):
+        if login_problem:
+            return f"YouTube is asking to confirm you're not a bot, and the browser login can't be used: {login_problem}"
+        if browser:
+            name = BROWSER_NAMES.get(browser, browser)
+            return (f"YouTube is asking to confirm you're not a bot, even with {name}'s login. Make sure you're "
+                    f"logged in to YouTube in {name}, or try Firefox in Settings.")
+        return ("YouTube is asking to confirm you're not a bot. Log in to YouTube in Firefox, then choose "
+                "Firefox in Settings > Use browser login.")
+    return re.sub(r"\s*See\s+https?://\S+.*$", "", msg)
 
 
 @dataclass
@@ -267,6 +345,8 @@ class Manager:
     def __init__(self, settings: Settings, tools: Tools, state_file: Path, legacy_state: Path | None = None):
         self.settings = settings
         self.tools = tools
+        # (browser, explanation) once that browser's cookies failed to load; downloads then carry on without them.
+        self.login_failed: tuple[str, str] | None = None
         self.state_file = state_file
         self.jobs: dict[str, Job] = {}
         self.lock = threading.RLock()
@@ -346,8 +426,22 @@ class Manager:
     # ---------- public API ----------
     def snapshot(self) -> dict:
         with self.lock:
-            return {"rev": self.rev, "parallel": self.parallel,
+            return {"rev": self.rev, "parallel": self.parallel, "login_problem": self.login_problem(),
                     "jobs": [j.public() for j in reversed(self.jobs.values())]}
+
+    def login_problem(self) -> str:
+        b = self.settings.get("cookies_browser")
+        return self.login_failed[1] if b and self.login_failed and self.login_failed[0] == b else ""
+
+    def _cookies_failed(self, e: BaseException) -> bool:
+        """If `e` is a browser-login failure, remember it and return True so the caller retries without cookies."""
+        b = self.settings.get("cookies_browser")
+        raw = cookie_failure(e)
+        if not b or not raw or (self.login_failed and self.login_failed[0] == b):
+            return False
+        self.login_failed = (b, login_problem(b, raw))
+        self._changed()
+        return True
 
     def add(self, urls: list[str], mode: str, quality: int) -> dict:
         if mode not in ("mp4", "mp3"):
@@ -476,8 +570,12 @@ class Manager:
                 except Exception as e:  # noqa: BLE001 - everything else is a failed attempt
                     if j._cancel.is_set():
                         raise Cancelled() from e
-                    msg = clean_error(e)
-                    if PERMANENT.search(msg) or j.attempts >= MAX_ATTEMPTS:
+                    if self._cookies_failed(e):
+                        j.attempts -= 1  # not the video's fault: go again straight away, without the login
+                        continue
+                    raw = clean_error(e)
+                    msg = friendly_error(raw, self.settings.get("cookies_browser"), self.login_problem())
+                    if PERMANENT.search(raw) or j.attempts >= MAX_ATTEMPTS:
                         self._finish(j, "error", "Failed", msg)
                         break
                     wait = 5 * j.attempts
@@ -514,8 +612,9 @@ class Manager:
             opts["js_runtimes"] = {self.tools.js_runtime: {"path": self.tools.js_runtime_path}}
         if self.tools.ffmpeg:
             opts["ffmpeg_location"] = self.tools.ffmpeg
-        if self.settings.get("cookies_browser"):
-            opts["cookiesfrombrowser"] = (self.settings.get("cookies_browser"),)
+        b = self.settings.get("cookies_browser")
+        if b and not (self.login_failed and self.login_failed[0] == b):
+            opts["cookiesfrombrowser"] = (b,)
         return opts
 
     def _resolve(self, parent: Job):
@@ -540,8 +639,10 @@ class Manager:
                             entries.append(e)
             title = info.get("title") or parent.url
         except Exception as e:  # noqa: BLE001
+            if not parent._cancel.is_set() and self._cookies_failed(e):
+                return self._resolve(parent)  # once more, without the browser login
             if not parent._cancel.is_set():
-                self._finish(parent, "error", "Failed", clean_error(e))
+                self._finish(parent, "error", "Failed", friendly_error(clean_error(e), self.settings.get("cookies_browser"), self.login_problem()))
                 self._changed(save=True)
             return
         with self.cond:
