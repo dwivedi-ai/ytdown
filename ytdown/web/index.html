@@ -133,13 +133,16 @@
             <button type="button" data-step="1" aria-label="More">+</button>
           </span>
         </div>
-        <label class="row">
-          <span class="row-text">
-            <span class="row-label">Use browser login</span>
-            <span class="row-sub">Helps with “confirm you’re not a bot” and age-restricted videos. Firefox works best.</span>
-          </span>
-          <select id="set-browser"><option value="">Off</option></select>
-        </label>
+        <div class="row stack">
+          <label class="row inner" for="set-browser">
+            <span class="row-text">
+              <span class="row-label">Use browser login</span>
+              <span class="row-sub" id="browser-sub">Helps with “confirm you’re not a bot” and age-restricted videos. Firefox works best; on Windows, Chrome and Edge usually can’t be read.</span>
+            </span>
+            <select id="set-browser"><option value="">Off</option></select>
+          </label>
+          <p class="row-error" id="browser-error" hidden></p>
+        </div>
       </div>
 
       <h3 class="group-title">About</h3>

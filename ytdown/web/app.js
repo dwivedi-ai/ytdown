@@ -10,6 +10,8 @@ const ICONS = {
   remove: '<svg viewBox="0 0 24 24" class="ic"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
 };
 const ACTIVE = new Set(["queued", "resolving", "starting", "downloading", "processing", "retrying"]);
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const BROWSER_SUB = "Helps with “confirm you’re not a bot” and age-restricted videos. Firefox works best; on Windows, Chrome and Edge usually can’t be read.";
 const BROWSER_NAMES = { firefox: "Firefox", chrome: "Chrome", edge: "Edge", brave: "Brave", chromium: "Chromium", opera: "Opera", vivaldi: "Vivaldi", safari: "Safari" };
 const QUALITY_HINT = {
   mp4: q => q > 1080
@@ -233,6 +235,10 @@ function updateRow(li, j) {
 }
 
 function render(state) {
+  if ((state.login_problem || "") !== loginProblem) {
+    loginProblem = state.login_problem || "";
+    showBanner();
+  }
   const list = $("#jobs");
   const seen = new Set();
   let prev = null;
@@ -304,13 +310,18 @@ async function saveSettings(patch) {
     const s = await api("/api/settings", patch);
     showSettings(s);
     $("#dir-error").hidden = true;
+    $("#browser-error").hidden = true;
     const el = $("#saved");
     el.classList.add("show");
     clearTimeout(savedTimer);
     savedTimer = setTimeout(() => el.classList.remove("show"), 1600);
     return true;
   } catch (err) {
-    if ("download_dir" in patch) {
+    if ("cookies_browser" in patch) {
+      $("#set-browser").value = ui.settings?.cookies_browser || "";
+      $("#browser-error").textContent = err.message;
+      $("#browser-error").hidden = false;
+    } else if ("download_dir" in patch) {
       $("#dir-error").textContent = err.message;
       $("#dir-error").hidden = false;
     } else {
@@ -322,6 +333,7 @@ async function saveSettings(patch) {
 
 function openSettings() {
   $("#dir-error").hidden = true;
+  $("#browser-error").hidden = true;
   if (ui.settings) showSettings(ui.settings);
   sheet.showModal();
 }
@@ -360,16 +372,30 @@ $$("#settings [data-step]").forEach(b => b.addEventListener("click", () => {
   const n = Math.max(1, Math.min(8, (ui.settings?.parallel || 3) + +b.dataset.step));
   if (n !== ui.settings?.parallel) saveSettings({ parallel: n });
 }));
-$("#set-browser").addEventListener("change", e => saveSettings({ cookies_browser: e.target.value }));
+$("#set-browser").addEventListener("change", async e => {
+  const sel = e.target;
+  $("#browser-error").hidden = true;
+  if (sel.value) {
+    sel.disabled = true;
+    $("#browser-sub").textContent = `Checking ${BROWSER_NAMES[sel.value] || sel.value}…`;
+  }
+  await saveSettings({ cookies_browser: sel.value });
+  sel.disabled = false;
+  $("#browser-sub").textContent = BROWSER_SUB;
+});
+$("#banner").addEventListener("click", e => { if (e.target.closest("[data-open-settings]")) openSettings(); });
 
 /* ---------------------------------------------------------------- status */
 let problems = [];
+let loginProblem = "";
 let offline = false;
 function showBanner() {
   const banner = $("#banner");
   const items = offline
     ? ["<b>ytdown isn't running.</b> Start it again with <code>run.bat</code> (Windows) or <code>./run.sh</code> (Linux). This page reconnects by itself."]
-    : problems;
+    : loginProblem
+      ? [...problems, `<b>Browser login isn't working, so downloads carry on without it.</b> ${esc(loginProblem)} <button type="button" class="link-btn sm" data-open-settings>Open Settings</button>`]
+      : problems;
   banner.hidden = !items.length;
   banner.innerHTML = items.join("<br><br>");
 }

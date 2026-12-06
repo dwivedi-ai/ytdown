@@ -134,6 +134,13 @@ def app_dir() -> Path:
 
 
 BROWSERS = ("firefox", "chrome", "edge", "brave", "chromium", "opera", "vivaldi", "safari")
+BROWSER_NAMES = {"firefox": "Firefox", "chrome": "Chrome", "edge": "Edge", "brave": "Brave",
+                 "chromium": "Chromium", "opera": "Opera", "vivaldi": "Vivaldi", "safari": "Safari"}
+
+
+def available_browsers() -> list[str]:
+    """Browsers worth offering on this OS (Safari only exists on macOS)."""
+    return [b for b in BROWSERS if b != "safari" or sys.platform == "darwin"]
 
 
 class Settings:

@@ -11,8 +11,8 @@ from pathlib import Path
 
 import yt_dlp
 
-from .config import BROWSERS, IS_WINDOWS, Tools, check_folder, default_root, pick_folder
-from .engine import MP3_BITRATES, MP4_QUALITIES, Manager
+from .config import BROWSERS, IS_WINDOWS, available_browsers, Tools, check_folder, default_root, pick_folder
+from .engine import MP3_BITRATES, MP4_QUALITIES, Manager, check_browser_login
 
 WEB = Path(__file__).parent / "web"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -55,7 +55,7 @@ class App:
             "today": str(m.target_folder()),
             "today_display": pretty(m.target_folder()),
             "default_root": str(default_root()),
-            "browsers": list(BROWSERS),
+            "browsers": available_browsers(),
         }
         return d
 
@@ -88,10 +88,14 @@ class App:
             b = str(body["cookies_browser"] or "").lower()
             if b and b not in BROWSERS:
                 raise ValueError("Unknown browser")
+            if b and b != m.settings.get("cookies_browser"):
+                check_browser_login(b)  # say so now, not as a stuck download later
             changes["cookies_browser"] = b
         if changes:
             with m.cond:
                 m.settings.update(**changes)
+                if "cookies_browser" in changes:
+                    m.login_failed = None
                 m.cond.notify_all()
             m._changed()
         return self.settings()
