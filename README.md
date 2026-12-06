@@ -61,7 +61,7 @@ You don't need to install yt-dlp yourself; ytdown does it.
 3. **Get ytdown.** On GitHub, click **Code → Download ZIP** and extract it, or clone it with git:
 
    ```powershell
-   git clone https://github.com/<your-username>/ytdown.git
+   git clone https://github.com/dwivedi-ai/ytdown.git
    ```
 
 4. **Start it.** Double-click **`run.bat`** in the ytdown folder.
@@ -86,7 +86,7 @@ You don't need to install yt-dlp yourself; ytdown does it.
 2. **Get ytdown and start it.**
 
    ```bash
-   git clone https://github.com/<your-username>/ytdown.git
+   git clone https://github.com/dwivedi-ai/ytdown.git
    cd ytdown
    ./run.sh
    ```
@@ -95,7 +95,7 @@ You don't need to install yt-dlp yourself; ytdown does it.
 
 ```bash
 brew install python ffmpeg deno
-git clone https://github.com/<your-username>/ytdown.git
+git clone https://github.com/dwivedi-ai/ytdown.git
 cd ytdown
 ./run.sh
 ```
