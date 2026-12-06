@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yt_dlp
 
-from .config import IS_WINDOWS, Tools
+from .config import BROWSERS, IS_WINDOWS, Tools, check_folder, default_root, pick_folder
 from .engine import MP3_BITRATES, MP4_QUALITIES, Manager
 
 WEB = Path(__file__).parent / "web"
@@ -32,23 +32,69 @@ def reveal(path: Path, select: bool = False):
         subprocess.Popen(["xdg-open", str(target)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def pretty(p: Path) -> str:
+    """Path for display: home folder shortened to ~ (Linux/macOS only, where that's familiar)."""
+    s = str(p)
+    if not IS_WINDOWS:
+        home = str(Path.home())
+        if s == home or s.startswith(home + "/"):
+            s = "~" + s[len(home):]
+    return s
+
+
 class App:
     def __init__(self, manager: Manager, tools: Tools):
         self.manager = manager
         self.tools = tools
+
+    def settings(self) -> dict:
+        m = self.manager
+        d = m.settings.as_dict()
+        d |= {
+            "root_display": pretty(m.root),
+            "today": str(m.target_folder()),
+            "today_display": pretty(m.target_folder()),
+            "default_root": str(default_root()),
+            "browsers": list(BROWSERS),
+        }
+        return d
 
     def status(self) -> dict:
         t = self.tools
         return {
             "ytdlp": yt_dlp.version.__version__,
             "ffmpeg": t.ffmpeg_version if t.ffmpeg else None,
+            "ffmpeg_path": t.ffmpeg,
             "ffprobe": bool(t.ffprobe),
             "h264": t.h264_encoder,
             "js": t.js_runtime,
-            "root": str(self.manager.root),
+            "js_path": t.js_runtime_path,
             "mp4": list(MP4_QUALITIES),
             "mp3": list(MP3_BITRATES),
+            "settings": self.settings(),
         }
+
+    def update_settings(self, body: dict) -> dict:
+        m = self.manager
+        changes = {}
+        if "download_dir" in body:
+            raw = str(body["download_dir"] or "").strip()
+            changes["download_dir"] = "" if not raw else str(check_folder(raw))
+        if "date_folders" in body:
+            changes["date_folders"] = bool(body["date_folders"])
+        if "parallel" in body:
+            changes["parallel"] = int(body["parallel"])
+        if "cookies_browser" in body:
+            b = str(body["cookies_browser"] or "").lower()
+            if b and b not in BROWSERS:
+                raise ValueError("Unknown browser")
+            changes["cookies_browser"] = b
+        if changes:
+            with m.cond:
+                m.settings.update(**changes)
+                m.cond.notify_all()
+            m._changed()
+        return self.settings()
 
 
 def make_handler(app: App):
@@ -92,6 +138,8 @@ def make_handler(app: App):
                 return self._json(app.manager.snapshot())
             if path == "/api/status":
                 return self._json(app.status())
+            if path == "/api/settings":
+                return self._json(app.settings())
             name = "index.html" if path in ("/", "/index.html") else path.lstrip("/")
             if not re.fullmatch(r"[\w.-]+", name):
                 return self._send(404, b"not found", "text/plain")
@@ -119,6 +167,14 @@ def make_handler(app: App):
                         urls = urls.splitlines()
                     urls = [u for line in urls for u in re.split(r"\s+", str(line)) if u]
                     return self._json(m.add(urls, str(body.get("mode", "mp4")), int(body.get("quality", 1080))))
+                if path == "/api/settings":
+                    return self._json(app.update_settings(body))
+                if path == "/api/pick-folder":
+                    try:
+                        chosen = pick_folder(str(m.root))
+                    except RuntimeError as e:
+                        return self._json({"error": str(e)}, 501)
+                    return self._json({"path": chosen})
                 if path == "/api/parallel":
                     m.set_parallel(int(body.get("value", 3)))
                     return self._json({"ok": True})
@@ -126,8 +182,7 @@ def make_handler(app: App):
                     m.clear_finished()
                     return self._json({"ok": True})
                 if path == "/api/open":
-                    day = str(body.get("day") or "")
-                    target = m.root / day if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) else m.root
+                    target = m.root if body.get("root") else m.target_folder()
                     target.mkdir(parents=True, exist_ok=True)
                     reveal(target)
                     return self._json({"ok": True})
@@ -139,7 +194,7 @@ def make_handler(app: App):
                         if j and j.filepath and Path(j.filepath).exists():
                             reveal(Path(j.filepath), select=True)
                         else:
-                            reveal(m.root / j.day if j else m.root)
+                            reveal(Path(j.folder) if j and j.folder and Path(j.folder).exists() else m.root)
                     else:
                         getattr(m, action)(jid)
                     return self._json({"ok": True})

@@ -19,7 +19,7 @@ import yt_dlp
 from yt_dlp.postprocessor.common import PostProcessor
 from yt_dlp.utils import DownloadCancelled
 
-from .config import NO_WINDOW, Tools
+from .config import NO_WINDOW, Settings, Tools, hide_path
 
 MP4_QUALITIES = (2160, 1440, 1080, 720, 480, 360)
 MP3_BITRATES = (320, 256, 192, 128)
@@ -159,6 +159,8 @@ class Job:
     quality: int
     day: str
     kind: str = "video"
+    root: str = ""    # download root when queued (holds the hidden temp folder)
+    folder: str = ""  # where the finished file goes
     status: str = "queued"
     phase: str = "Waiting"
     title: str = ""
@@ -262,41 +264,55 @@ class _Log:
 
 
 class Manager:
-    def __init__(self, root: Path, tools: Tools, parallel: int = 3, cookies_browser: str | None = None):
-        self.root = root
+    def __init__(self, settings: Settings, tools: Tools, state_file: Path, legacy_state: Path | None = None):
+        self.settings = settings
         self.tools = tools
-        self.cookies_browser = cookies_browser
-        self.state_dir = root / ".ytdown"
-        self.tmp_dir = self.state_dir / "tmp"
-        self.state_file = self.state_dir / "state.json"
+        self.state_file = state_file
         self.jobs: dict[str, Job] = {}
         self.lock = threading.RLock()
         self.cond = threading.Condition(self.lock)
         self.running = 0
-        self.parallel = max(1, min(8, parallel))
         self.rev = 0
-        self.tmp_dir.mkdir(parents=True, exist_ok=True)
-        self._load()
+        self._load(legacy_state)
         threading.Thread(target=self._dispatcher, name="dispatcher", daemon=True).start()
 
+    @property
+    def root(self) -> Path:
+        return self.settings.root
+
+    @property
+    def parallel(self) -> int:
+        return self.settings.get("parallel")
+
+    def target_folder(self, day: str | None = None) -> Path:
+        day = day or dt.date.today().isoformat()
+        return self.root / day if self.settings.get("date_folders") else self.root
+
+    def _tmp(self, j: Job) -> Path:
+        return Path(j.root or self.root) / ".ytdown" / "tmp" / j.id
+
     # ---------- persistence ----------
-    def _load(self):
+    def _load(self, legacy_state: Path | None):
+        src, legacy = self.state_file, False
+        if not src.exists() and legacy_state and legacy_state.exists():
+            src, legacy = legacy_state, True  # queue from before settings existed
         try:
-            data = json.loads(self.state_file.read_text("utf-8"))
+            data = json.loads(src.read_text("utf-8"))
         except (OSError, ValueError):
             return
         if not isinstance(data, dict):
             return
-        try:
-            self.parallel = max(1, min(8, int(data.get("parallel", self.parallel))))
-        except (TypeError, ValueError):
-            pass
+        legacy_root = legacy_state.parent.parent if legacy_state else self.root
         known = Job.__dataclass_fields__
         for raw in data.get("jobs", []):
             try:
                 j = Job(**{k: v for k, v in raw.items() if k in known and not k.startswith("_")})
             except TypeError:  # a damaged entry must never stop ytdown from starting
                 continue
+            if not j.root:
+                j.root = str(legacy_root)
+            if not j.folder:
+                j.folder = str(Path(j.root) / j.day)
             if j.status in ACTIVE:  # interrupted by a restart: pick it up again
                 j.status = "resolving" if j.kind == "collection" else "queued"
                 j.phase, j.progress, j.speed, j.eta = "Waiting (resumed)", 0.0, None, None
@@ -304,6 +320,8 @@ class Manager:
         for j in list(self.jobs.values()):
             if j.status == "resolving":
                 threading.Thread(target=self._resolve, args=(j,), daemon=True).start()
+        if legacy:
+            self._save()
 
     def _save(self):
         with self.lock:
@@ -311,7 +329,7 @@ class Manager:
             drop = {j.id for j in finished[:-HISTORY_LIMIT]} if len(finished) > HISTORY_LIMIT else set()
             for jid in drop:
                 self.jobs.pop(jid, None)
-            payload = {"parallel": self.parallel, "jobs": [j.persisted() for j in self.jobs.values()]}
+            payload = {"jobs": [j.persisted() for j in self.jobs.values()]}
         tmp = self.state_file.with_suffix(".tmp")
         try:
             tmp.write_text(json.dumps(payload, indent=1), "utf-8")
@@ -338,6 +356,7 @@ class Manager:
         if quality not in allowed:
             raise ValueError(f"quality must be one of {allowed}")
         day = dt.date.today().isoformat()
+        root, folder = str(self.root), str(self.target_folder(day))
         added, rejected = [], []
         seen = set()
         with self.cond:
@@ -355,7 +374,8 @@ class Manager:
                     rejected.append({"url": raw.strip(), "reason": "Already in the queue"})
                     continue
                 seen.add(key)
-                j = Job(id=uuid.uuid4().hex[:12], url=url, mode=mode, quality=quality, day=day, kind=kind)
+                j = Job(id=uuid.uuid4().hex[:12], url=url, mode=mode, quality=quality, day=day, kind=kind,
+                        root=root, folder=folder)
                 if kind == "collection":
                     j.status, j.phase, j.title = "resolving", "Reading playlist…", url
                 else:
@@ -413,7 +433,7 @@ class Manager:
 
     def set_parallel(self, n: int):
         with self.cond:
-            self.parallel = max(1, min(8, int(n)))
+            self.settings.update(parallel=int(n))
             self.cond.notify_all()
         self._changed(save=True)
 
@@ -475,7 +495,7 @@ class Manager:
             self._changed(save=True)
 
     def _cleanup_tmp(self, j: Job):
-        shutil.rmtree(self.tmp_dir / j.id, ignore_errors=True)
+        shutil.rmtree(self._tmp(j), ignore_errors=True)
 
     # ---------- yt-dlp ----------
     def _base_opts(self, logger: _Log) -> dict:
@@ -494,8 +514,8 @@ class Manager:
             opts["js_runtimes"] = {self.tools.js_runtime: {"path": self.tools.js_runtime_path}}
         if self.tools.ffmpeg:
             opts["ffmpeg_location"] = self.tools.ffmpeg
-        if self.cookies_browser:
-            opts["cookiesfrombrowser"] = (self.cookies_browser,)
+        if self.settings.get("cookies_browser"):
+            opts["cookiesfrombrowser"] = (self.settings.get("cookies_browser"),)
         return opts
 
     def _resolve(self, parent: Job):
@@ -538,7 +558,7 @@ class Manager:
                         continue
                     busy.add((url, parent.mode, parent.quality))
                     c = Job(id=uuid.uuid4().hex[:12], url=url, mode=parent.mode,
-                            quality=parent.quality, day=parent.day,
+                            quality=parent.quality, day=parent.day, root=parent.root, folder=parent.folder,
                             title=e.get("title") or "", channel=e.get("channel") or e.get("uploader") or "",
                             duration=e.get("duration"), video_id=e["id"], thumbnail=_thumb(e),
                             note=f"from {title}"[:120])
@@ -555,10 +575,11 @@ class Manager:
         self._changed(save=True)
 
     def _download(self, j: Job):
-        out_dir = self.root / j.day
+        out_dir = Path(j.folder) if j.folder else self.target_folder(j.day)
         out_dir.mkdir(parents=True, exist_ok=True)
-        tmp = self.tmp_dir / j.id
+        tmp = self._tmp(j)
         tmp.mkdir(parents=True, exist_ok=True)
+        hide_path(tmp.parent.parent)  # the .ytdown folder
         j.filepath = ""
         j._sizes, j._done_bytes = {}, {}
         j.status, j.phase, j.progress = "starting", "Fetching info…", 0.0
@@ -675,7 +696,7 @@ class Manager:
 
         src = Path(j.filepath)
         # Convert inside the hidden temp folder so a half-written file never shows up next to your videos.
-        work = self.tmp_dir / j.id
+        work = self._tmp(j)
         work.mkdir(parents=True, exist_ok=True)
         dst = work / "converting.mp4"
         cmd = [self.tools.ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", str(src),

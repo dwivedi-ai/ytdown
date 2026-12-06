@@ -1,6 +1,8 @@
 "use strict";
 
 const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+
 const ICONS = {
   cancel: '<svg viewBox="0 0 24 24" class="ic"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   retry: '<svg viewBox="0 0 24 24" class="ic"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
@@ -8,21 +10,23 @@ const ICONS = {
   remove: '<svg viewBox="0 0 24 24" class="ic"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
 };
 const ACTIVE = new Set(["queued", "resolving", "starting", "downloading", "processing", "retrying"]);
+const BROWSER_NAMES = { firefox: "Firefox", chrome: "Chrome", edge: "Edge", brave: "Brave", chromium: "Chromium", opera: "Opera", vivaldi: "Vivaldi", safari: "Safari" };
 const QUALITY_HINT = {
   mp4: q => q > 1080
-    ? "YouTube has no H.264 above 1080p, so this is downloaded as VP9/AV1 and re-encoded to H.264 for Premiere. That's slower."
-    : "H.264 video + AAC audio, merged into .mp4, opens in Premiere Pro without conversion.",
-  mp3: q => `Best audio track, converted to ${q} kbps MP3 with title/artist tags.`,
+    ? "YouTube has no H.264 above 1080p, so this one is re-encoded for Premiere. It takes a little longer."
+    : "H.264 video + AAC audio in an .mp4. Opens in Premiere Pro as is.",
+  mp3: q => `Best audio track, converted to a ${q} kbps MP3 with title and artist tags.`,
 };
 
 const ui = {
-  mode: localStorage.getItem("mode") || "mp4",
+  mode: localStorage.getItem("mode") === "mp3" ? "mp3" : "mp4",
   quality: { mp4: +(localStorage.getItem("q-mp4") || 1080), mp3: +(localStorage.getItem("q-mp3") || 320) },
   status: null,
-  rev: -1,
+  settings: null,
   rows: new Map(),
 };
 
+/* ---------------------------------------------------------------- helpers */
 async function api(path, body) {
   const opts = body === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -33,7 +37,7 @@ async function api(path, body) {
   return data;
 }
 
-function toast(msg, detail = "", ms = 4200) {
+function toast(msg, detail = "", ms = 3800) {
   const t = document.createElement("div");
   t.className = "toast";
   t.textContent = msg;
@@ -42,10 +46,6 @@ function toast(msg, detail = "", ms = 4200) {
   setTimeout(() => t.remove(), ms);
 }
 
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 const fmtBytes = n => {
   if (!n) return "";
   const u = ["B", "KB", "MB", "GB"]; let i = 0;
@@ -58,8 +58,13 @@ const fmtTime = s => {
   const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
 };
+const todayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+function setText(el, v) { if (el.textContent !== v) el.textContent = v; }
 
-/* ---------- composer ---------- */
+/* ---------------------------------------------------------------- mode & quality */
 /** Slide a segmented control's thumb under its selected button. */
 function placeKnob(seg, animate = true) {
   const sel = seg.querySelector('button[aria-checked="true"]');
@@ -73,13 +78,17 @@ function placeKnob(seg, animate = true) {
 
 let lastQualityMode = null;
 function renderControls() {
-  $("#format").querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", b.dataset.mode === ui.mode));
+  document.body.dataset.mode = ui.mode;
+  $("#hero").dataset.mode = ui.mode;
+  $("#form").dataset.mode = ui.mode;
+  $$("#format button").forEach(b => b.setAttribute("aria-checked", b.dataset.mode === ui.mode));
+
   const list = ui.status ? ui.status[ui.mode] : (ui.mode === "mp4" ? [2160, 1440, 1080, 720, 480, 360] : [320, 256, 192, 128]);
   if (!list.includes(ui.quality[ui.mode])) ui.quality[ui.mode] = ui.mode === "mp4" ? 1080 : 320;
   const seg = $("#quality");
   const modeChanged = lastQualityMode !== ui.mode;
-  if (modeChanged || seg.querySelectorAll("button").length !== list.length) {
-    seg.querySelectorAll("button").forEach(b => b.remove());
+  if (modeChanged || $$("button", seg).length !== list.length) {
+    $$("button", seg).forEach(b => b.remove());
     for (const q of list) {
       const c = document.createElement("button");
       c.type = "button"; c.setAttribute("role", "radio"); c.dataset.q = q;
@@ -90,30 +99,38 @@ function renderControls() {
     }
     lastQualityMode = ui.mode;
   }
-  seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", +b.dataset.q === ui.quality[ui.mode]));
-  placeKnob($("#format"));
-  placeKnob(seg, !modeChanged);
+  $$("button", seg).forEach(b => b.setAttribute("aria-checked", +b.dataset.q === ui.quality[ui.mode]));
+  requestAnimationFrame(() => { placeKnob($("#format")); placeKnob(seg, !modeChanged); });
   $("#q-hint").textContent = QUALITY_HINT[ui.mode](ui.quality[ui.mode]);
 }
 
-$("#format").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
-  ui.mode = b.dataset.mode; localStorage.setItem("mode", ui.mode); renderControls();
-}));
-window.addEventListener("resize", () => { placeKnob($("#format"), false); placeKnob($("#quality"), false); });
-document.fonts?.ready.then(() => { placeKnob($("#format"), false); placeKnob($("#quality"), false); });
+function setMode(mode) {
+  if (mode === ui.mode) return;
+  ui.mode = mode; localStorage.setItem("mode", mode); renderControls();
+}
+$$("#format button, .hero .mark").forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
+const replaceKnobs = () => { placeKnob($("#format"), false); placeKnob($("#quality"), false); };
+// Re-measure whenever a control changes size (fonts loading, window resizing, labels changing).
+if (window.ResizeObserver) {
+  const ro = new ResizeObserver(replaceKnobs);
+  $$(".seg").forEach(seg => ro.observe(seg));
+} else {
+  window.addEventListener("resize", replaceKnobs);
+}
+document.fonts?.ready.then(replaceKnobs);
 
+/* ---------------------------------------------------------------- composer */
 $("#form").addEventListener("submit", async e => {
   e.preventDefault();
   const text = $("#urls").value.trim();
-  if (!text) { $("#urls").focus(); toast("Paste at least one YouTube link first."); return; }
+  if (!text) { $("#urls").focus(); toast("Paste a YouTube link first"); return; }
   const go = $("#go");
   go.disabled = true;
   try {
     const res = await api("/api/jobs", { urls: text, mode: ui.mode, quality: ui.quality[ui.mode] });
     if (res.added.length) {
-      toast(`Added ${res.added.length} download${res.added.length > 1 ? "s" : ""}`);
-      // Keep only the lines that were rejected, so they can be fixed.
-      $("#urls").value = res.rejected.map(r => r.url).join("\n");
+      toast(res.added.length === 1 ? "Added to the queue" : `Added ${res.added.length} downloads`);
+      $("#urls").value = res.rejected.map(r => r.url).join("\n"); // keep only what needs fixing
     }
     if (res.rejected.length) {
       toast(`${res.rejected.length} link${res.rejected.length > 1 ? "s" : ""} skipped`,
@@ -121,7 +138,7 @@ $("#form").addEventListener("submit", async e => {
     }
     poll(true);
   } catch (err) {
-    toast("Couldn't add downloads", err.message);
+    toast("Couldn't add that", err.message);
   } finally {
     go.disabled = false;
   }
@@ -130,14 +147,16 @@ $("#form").addEventListener("submit", async e => {
 $("#urls").addEventListener("keydown", e => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("#form").requestSubmit(); }
 });
+function appendLinks(t) {
+  const ta = $("#urls");
+  ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + t.trim();
+  ta.focus();
+}
 $("#paste").addEventListener("click", async () => {
   try {
     const t = (await navigator.clipboard.readText()).trim();
-    if (!t) return toast("Clipboard is empty.");
-    const ta = $("#urls");
-    ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + t;
-    ta.focus();
-  } catch { toast("Clipboard access was blocked. Press Ctrl+V in the box instead."); }
+    t ? appendLinks(t) : toast("Your clipboard is empty");
+  } catch { toast("The browser blocked the clipboard", "Press Ctrl+V in the box instead"); }
 });
 const drop = $(".drop");
 drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("dragging"); });
@@ -145,11 +164,11 @@ drop.addEventListener("dragleave", () => drop.classList.remove("dragging"));
 drop.addEventListener("drop", e => {
   e.preventDefault(); drop.classList.remove("dragging");
   const t = e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain");
-  if (t) { const ta = $("#urls"); ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + t.trim(); }
+  if (t) appendLinks(t);
 });
 
-/* ---------- queue ---------- */
-function makeRow(job) {
+/* ---------------------------------------------------------------- queue */
+function makeRow() {
   const li = document.createElement("li");
   li.className = "job";
   li.innerHTML = `
@@ -162,7 +181,7 @@ function makeRow(job) {
     </div>
     <div class="actions">
       <button class="icon-btn" data-act="reveal" title="Show in folder">${ICONS.reveal}</button>
-      <button class="icon-btn" data-act="retry" title="Retry">${ICONS.retry}</button>
+      <button class="icon-btn" data-act="retry" title="Try again">${ICONS.retry}</button>
       <button class="icon-btn" data-act="cancel" title="Cancel">${ICONS.cancel}</button>
       <button class="icon-btn" data-act="remove" title="Remove from list">${ICONS.remove}</button>
     </div>`;
@@ -171,12 +190,10 @@ function makeRow(job) {
     const b = e.target.closest("[data-act]");
     if (!b) return;
     try { await api(`/api/jobs/${li.dataset.id}/${b.dataset.act}`, {}); poll(true); }
-    catch (err) { toast("Action failed", err.message); }
+    catch (err) { toast("That didn't work", err.message); }
   });
   return li;
 }
-
-function setText(el, v) { if (el.textContent !== v) el.textContent = v; }
 
 function updateRow(li, j) {
   li.dataset.id = j.id;
@@ -185,9 +202,10 @@ function updateRow(li, j) {
   if (j.thumbnail && img.getAttribute("src") !== j.thumbnail) { img.style.visibility = ""; img.src = j.thumbnail; }
   const badge = li.querySelector(".badge");
   setText(badge, j.mode === "mp4" ? (j.quality >= 2160 ? "4K" : `${j.quality}p`) : "MP3");
+  badge.className = `badge ${j.mode}`;
   setText(li.querySelector(".title"), j.title || j.url);
   li.querySelector(".title").title = j.title || j.url;
-  const meta = [j.channel, j.duration ? fmtTime(j.duration) : "", j.day !== today() ? j.day : "", j.note].filter(Boolean).join(" · ");
+  const meta = [j.channel, j.duration ? fmtTime(j.duration) : "", j.day !== todayStr() ? j.day : "", j.note].filter(Boolean).join(" · ");
   setText(li.querySelector(".meta"), meta || (j.title ? j.url : ""));
   li.querySelector(".bar i").style.width = `${j.status === "done" ? 100 : j.progress.toFixed(1)}%`;
 
@@ -204,7 +222,7 @@ function updateRow(li, j) {
     stats = j.attempts > 1 ? `after ${j.attempts} tries` : "";
   }
   setText(li.querySelector(".phase"), phase);
-  li.querySelector(".phase").title = phase;
+  li.querySelector(".phase").title = j.status === "done" && j.folder ? `${j.folder}` : phase;
   setText(li.querySelector(".stats"), stats);
 
   const active = ACTIVE.has(j.status);
@@ -221,10 +239,9 @@ function render(state) {
   for (const j of state.jobs) {
     seen.add(j.id);
     let li = ui.rows.get(j.id);
-    if (!li) { li = makeRow(j); ui.rows.set(j.id, li); }
+    if (!li) { li = makeRow(); ui.rows.set(j.id, li); }
     updateRow(li, j);
-    // Keep DOM order equal to server order without re-creating rows.
-    const want = prev ? prev.nextSibling : list.firstChild;
+    const want = prev ? prev.nextSibling : list.firstChild; // keep DOM order = server order
     if (want !== li) list.insertBefore(li, want);
     prev = li;
   }
@@ -241,8 +258,8 @@ function render(state) {
   $("#counts").textContent = [
     c.active && `${c.active} downloading`, c.waiting && `${c.waiting} waiting`,
     c.done && `${c.done} done`, c.failed && `${c.failed} failed`,
-  ].filter(Boolean).join(" · ");
-  $("#parallel").textContent = state.parallel;
+  ].filter(Boolean).join(" · ") || (state.jobs.length ? "" : `Up to ${state.parallel} at a time`);
+  $("#clear").hidden = !state.jobs.some(j => !ACTIVE.has(j.status));
   document.title = c.active + c.waiting ? `(${c.active + c.waiting}) ytdown` : "ytdown";
   return c.active + c.waiting > 0;
 }
@@ -253,8 +270,7 @@ async function poll(now = false) {
   if (now) await new Promise(r => setTimeout(r, 60));
   let busy = false;
   try {
-    const state = await api("/api/state");
-    busy = render(state);
+    busy = render(await api("/api/state"));
     setOffline(false);
   } catch {
     setOffline(true);
@@ -262,22 +278,97 @@ async function poll(now = false) {
   pollTimer = setTimeout(poll, busy ? 700 : 2500);
 }
 
-document.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click", async () => {
-  const n = Math.max(1, Math.min(8, +$("#parallel").textContent + +b.dataset.step));
-  $("#parallel").textContent = n;
-  await api("/api/parallel", { value: n }).catch(err => toast("Couldn't change it", err.message));
-  poll(true);
-}));
 $("#clear").addEventListener("click", () => api("/api/clear", {}).then(() => poll(true)));
-$("#open-root").addEventListener("click", () => api("/api/open", { day: today() }).catch(err => toast("Couldn't open folder", err.message)));
+$("#open-today").addEventListener("click", () => api("/api/open", {}).catch(err => toast("Couldn't open the folder", err.message)));
 
-/* ---------- status ---------- */
+/* ---------------------------------------------------------------- settings */
+const sheet = $("#settings");
+
+function showSettings(s) {
+  ui.settings = s;
+  setText($("#dest"), s.today_display);
+  $("#dest-btn").title = `Saving to ${s.today}. Click to change.`;
+  if (document.activeElement !== $("#set-dir")) $("#set-dir").value = s.root;
+  $("#set-dir").placeholder = s.default_root;
+  $("#set-date").checked = s.date_folders;
+  $("#date-sub").textContent = s.date_folders ? `A new folder for each day, like ${todayStr()}.` : "Everything goes straight into the download folder.";
+  setText($("#set-preview"), s.today);
+  setText($("#set-parallel"), String(s.parallel));
+  $("#set-browser").value = s.cookies_browser || "";
+  $("#dir-reset").hidden = !s.download_dir;
+}
+
+let savedTimer;
+async function saveSettings(patch) {
+  try {
+    const s = await api("/api/settings", patch);
+    showSettings(s);
+    $("#dir-error").hidden = true;
+    const el = $("#saved");
+    el.classList.add("show");
+    clearTimeout(savedTimer);
+    savedTimer = setTimeout(() => el.classList.remove("show"), 1600);
+    return true;
+  } catch (err) {
+    if ("download_dir" in patch) {
+      $("#dir-error").textContent = err.message;
+      $("#dir-error").hidden = false;
+    } else {
+      toast("Couldn't save that", err.message);
+    }
+    return false;
+  }
+}
+
+function openSettings() {
+  $("#dir-error").hidden = true;
+  if (ui.settings) showSettings(ui.settings);
+  sheet.showModal();
+}
+$("#open-settings").addEventListener("click", openSettings);
+$("#dest-btn").addEventListener("click", openSettings);
+$("#settings-done").addEventListener("click", () => sheet.close());
+sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); }); // click outside
+
+const dirInput = $("#set-dir");
+const commitDir = () => {
+  const v = dirInput.value.trim();
+  if (ui.settings && v === ui.settings.root) return;
+  saveSettings({ download_dir: v });
+};
+dirInput.addEventListener("change", commitDir);
+dirInput.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); dirInput.blur(); commitDir(); } });
+
+$("#browse").addEventListener("click", async () => {
+  const b = $("#browse");
+  b.disabled = true; b.textContent = "Choose…";
+  try {
+    const r = await api("/api/pick-folder", {});
+    if (r.path) { dirInput.value = r.path; await saveSettings({ download_dir: r.path }); }
+  } catch (err) {
+    $("#dir-error").textContent = err.message;
+    $("#dir-error").hidden = false;
+    dirInput.focus();
+  } finally {
+    b.disabled = false; b.textContent = "Browse…";
+  }
+});
+$("#dir-reset").addEventListener("click", () => saveSettings({ download_dir: "" }));
+$("#dir-open").addEventListener("click", () => api("/api/open", { root: true }).catch(err => toast("Couldn't open the folder", err.message)));
+$("#set-date").addEventListener("change", e => saveSettings({ date_folders: e.target.checked }));
+$$("#settings [data-step]").forEach(b => b.addEventListener("click", () => {
+  const n = Math.max(1, Math.min(8, (ui.settings?.parallel || 3) + +b.dataset.step));
+  if (n !== ui.settings?.parallel) saveSettings({ parallel: n });
+}));
+$("#set-browser").addEventListener("change", e => saveSettings({ cookies_browser: e.target.value }));
+
+/* ---------------------------------------------------------------- status */
 let problems = [];
 let offline = false;
 function showBanner() {
   const banner = $("#banner");
   const items = offline
-    ? ["<b>ytdown isn't running.</b> Start it again with <code>run.sh</code> (Linux) or <code>run.bat</code> (Windows); this page reconnects by itself."]
+    ? ["<b>ytdown isn't running.</b> Start it again with <code>run.bat</code> (Windows) or <code>./run.sh</code> (Linux). This page reconnects by itself."]
     : problems;
   banner.hidden = !items.length;
   banner.innerHTML = items.join("<br><br>");
@@ -286,18 +377,34 @@ function setOffline(v) {
   if (v === offline) return;
   offline = v;
   showBanner();
+  if (!v) loadStatus();
 }
 
 async function loadStatus() {
   try {
     const s = ui.status = await api("/api/status");
-    const sep = s.root.includes("\\") ? "\\" : "/";
-    $("#dest").textContent = `${s.root}${sep}${today()}`;
-    $(".brand").title = `yt-dlp ${s.ytdlp} · ffmpeg ${s.ffmpeg || "missing"} · JS runtime ${s.js || "missing"}`;
+    showSettings(s.settings);
+
+    const sel = $("#set-browser");
+    if (sel.options.length === 1) {
+      for (const b of s.settings.browsers) sel.add(new Option(BROWSER_NAMES[b] || b, b));
+      sel.value = s.settings.cookies_browser || "";
+    }
+    const about = (id, value, missing) => {
+      const el = $(id);
+      el.textContent = value || missing;
+      el.classList.toggle("missing", !value);
+    };
+    about("#ab-ytdlp", s.ytdlp, "missing");
+    about("#ab-ffmpeg", s.ffmpeg && `${s.ffmpeg}${s.h264 ? "" : " (no H.264 encoder)"}`, "Not found");
+    about("#ab-js", s.js, "Not found");
+    $("#ab-ffmpeg").title = s.ffmpeg_path || "";
+    $("#ab-js").title = s.js_path || "";
+
     problems = [];
-    if (!s.ffmpeg) problems.push("<b>ffmpeg was not found.</b> It is needed to merge MP4s and make MP3s. Install it (Windows: <code>winget install Gyan.FFmpeg</code>, Fedora: <code>sudo dnf install ffmpeg</code>, Ubuntu: <code>sudo apt install ffmpeg</code>), then restart ytdown.");
-    if (!s.js) problems.push("<b>No JavaScript runtime found.</b> YouTube now needs one for reliable downloads. Install Deno (Windows: <code>winget install DenoLand.Deno</code>, Linux: <code>curl -fsSL https://deno.land/install.sh | sh</code>) and restart.");
-    if (s.ffmpeg && !s.h264) problems.push("Your ffmpeg has no H.264 encoder, so 1440p/4K downloads can't be converted for Premiere. 1080p and below are fine.");
+    if (!s.ffmpeg) problems.push("<b>ffmpeg isn't installed.</b> ytdown needs it to join video and audio and to make MP3s. Windows: <code>winget install Gyan.FFmpeg</code> · Fedora: <code>sudo dnf install ffmpeg</code> · Ubuntu: <code>sudo apt install ffmpeg</code>. Then restart ytdown.");
+    if (!s.js) problems.push("<b>No JavaScript runtime found.</b> YouTube needs one for downloads to work. Windows: <code>winget install DenoLand.Deno</code> (or Node.js) · Linux: <code>curl -fsSL https://deno.land/install.sh | sh</code>. Then restart ytdown.");
+    if (s.ffmpeg && !s.h264) problems.push("Your ffmpeg has no H.264 encoder, so 1440p and 4K downloads can't be converted for Premiere. 1080p and below are fine.");
     showBanner();
     renderControls();
   } catch {
@@ -307,5 +414,5 @@ async function loadStatus() {
 }
 
 renderControls();
-loadStatus();
+loadStatus().then(() => { if (location.hash === "#settings") openSettings(); });
 poll();

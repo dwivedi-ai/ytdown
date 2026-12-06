@@ -19,7 +19,8 @@ Built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.
 - **Premiere-ready MP4s.** Always H.264 video + AAC audio. 1440p and 4K are re-encoded to H.264 automatically,
   because YouTube only offers those as VP9/AV1, which Premiere can't import.
 - **Parallel downloads.** 3 at a time by default, adjustable from 1 to 8 while it runs.
-- **Organised by date.** `Downloads/ytdown/2026-12-06/…`, using the day you added the link.
+- **Organised by date.** `Downloads/ytdown/2026-12-06/…`, using the day you added the link. Choose another
+  folder, or turn date folders off, in **Settings**.
 - **Clean filenames.** Emoji and symbols are removed, and names are always valid on Windows.
 - **Reliable.**
   - Failed downloads retry automatically.
@@ -117,7 +118,25 @@ cd ytdown
 
 Each download shows its progress, speed and time left. Use the buttons on the right of each row to
 **show the file in its folder**, **cancel**, **retry** or **remove** it from the list.
-**Open Folder** at the top opens today's folder.
+**Open folder** at the top opens today's folder.
+
+Click the MP4 or MP3 highlight in the headline to switch formats too.
+
+### Settings
+
+Click the **gear** at the top right, or the folder path next to **Download**. Changes save straight away.
+
+<img alt="The settings sheet" src="docs/settings.png" width="560">
+
+| Setting | What it does |
+|---|---|
+| **Download folder** | Where files are saved. Click **Browse…** to pick a folder, or type a path. **Use default** goes back to `Downloads/ytdown`. |
+| **Sort into date folders** | On: one folder per day (`…/ytdown/2026-12-06/`). Off: everything goes straight into the download folder. |
+| **At the same time** | How many videos download in parallel (1–8). |
+| **Use browser login** | Uses your YouTube login from a browser. Turn this on if you see "confirm you're not a bot". |
+| **About** | The yt-dlp, ffmpeg and JavaScript runtime versions ytdown found. |
+
+Downloads already in the queue finish in the folder they started in. New settings apply to new downloads.
 
 To start ytdown again later, run `run.bat` or `./run.sh`. If it's already running, that just opens it in
 your browser.
@@ -134,7 +153,8 @@ Downloads/
         └── …
 ```
 
-- **Folder:** the date folder is the day you added the link.
+- **Folder:** the date folder is the day you added the link. Both the folder and the date sub-folders can be
+  changed in [Settings](#settings).
 - **The `[…]` part:** the YouTube video ID. It keeps names unique and lets you find the video again.
 - **The quality in MP4 names:** a 1080p and a 4K copy of the same video never overwrite each other.
 - **Clean names:**
@@ -170,17 +190,19 @@ re-encodes just that part: video with `libx264 -crf 18`, audio to AAC 192k.
 
 ## Options
 
-Add options after `run.bat` or `./run.sh`:
+Everything you'd normally change is in [Settings](#settings). These options exist for scripts and one-off runs.
+Add them after `run.bat` or `./run.sh`:
 
 ```bash
-./run.sh --parallel 5                    # downloads at once when it starts (also adjustable in the page)
-./run.sh --dir ~/Videos/YouTube         # save somewhere other than Downloads/ytdown (Windows: run.bat --dir "D:\Videos")
-./run.sh --cookies-from-browser firefox  # use your YouTube login (see Troubleshooting)
 ./run.sh --port 9000                     # use a different port (default 8765)
 ./run.sh --no-browser                    # don't open the browser automatically
+./run.sh --dir ~/Videos/YouTube          # save folder, for this run only (Windows: run.bat --dir "D:\Videos")
+./run.sh --parallel 5                    # parallel downloads, for this run only
+./run.sh --cookies-from-browser firefox  # browser login, for this run only
 ```
 
-You can also set the save folder with the `YTDOWN_DIR` environment variable.
+`--dir`, `--parallel` and `--cookies-from-browser` aren't saved. Changing the same setting in the page saves it
+and replaces the flag. The `YTDOWN_DIR` environment variable changes the *default* download folder.
 
 ---
 
@@ -195,11 +217,9 @@ Python isn't on your PATH. Reinstall it with `winget install Python.Python.3.12`
 installer and tick **"Add python.exe to PATH"**. Then open a new window.
 
 **"Sign in to confirm you're not a bot", or age-restricted and members-only videos fail.**
-YouTube wants a logged-in session. Log in to YouTube in Firefox, then start ytdown with:
-```bash
-run.bat --cookies-from-browser firefox
-```
-Firefox is the most reliable choice. On Windows, Chrome and Edge lock their cookies while they're running.
+YouTube wants a logged-in session. Log in to YouTube in Firefox, then open **Settings → Use browser login**
+and choose **Firefox**. Firefox is the most reliable choice. On Windows, Chrome and Edge lock their cookies
+while they're running.
 
 **Downloads suddenly fail for every video.**
 YouTube changed something. ytdown updates yt-dlp each time it starts, so close it and start it again.
@@ -213,8 +233,19 @@ The progress bar shows how far along it is.
 The window running it was closed. Start `run.bat` or `./run.sh` again; the page reconnects by itself, and
 unfinished downloads continue.
 
-**Where is the queue stored?** In `Downloads/ytdown/.ytdown/`. The partial downloads in there are what
-make resuming possible. Deleting the folder resets the queue and history.
+**Browse… says no folder picker is available (Linux).**
+Type the path into the box instead, or install `zenity` (GNOME) or `kdialog` (KDE).
+
+**Where are settings and the queue stored?**
+
+| Windows | Linux | macOS |
+|---|---|---|
+| `%APPDATA%\ytdown\` | `~/.config/ytdown/` | `~/Library/Application Support/ytdown/` |
+
+- **Files there:** `settings.json` holds your settings and `state.json` holds the queue.
+- **Partial downloads:** they wait in a hidden `.ytdown` folder inside your download folder, which is what makes
+  resuming possible.
+- **Starting fresh:** delete `state.json` to reset the queue and history.
 
 ---
 
@@ -224,7 +255,7 @@ make resuming possible. Deleting the folder resets the queue and history.
 run.bat / run.sh        create .venv on first run, update yt-dlp, start ytdown
 ytdown/
 ├── __main__.py         command-line options, startup checks, opens the browser
-├── config.py           finds your Downloads folder, ffmpeg and the JS runtime
+├── config.py           settings, folder picker, finds Downloads, ffmpeg and the JS runtime
 ├── engine.py           the download queue: parallel jobs, retries, resume, Premiere check
 ├── server.py           small local web server (Python standard library only)
 └── web/                the page: index.html, app.css, app.js
